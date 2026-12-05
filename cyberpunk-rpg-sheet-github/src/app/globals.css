@@ -1,0 +1,154 @@
+@import "tailwindcss";
+
+:root {
+  --bg-void: #050507;
+  --bg-panel: #0e1015;
+  --bg-elevated: #151821;
+  --bg-surface: #1a1d24;
+  --border-subtle: #252a36;
+  --border-strong: #363d4f;
+  --neon-yellow: #fcee0a;
+  --neon-red: #ff003c;
+  --neon-cyan: #00f0ff;
+  --text-primary: #f1f5f9;
+  --text-muted: #94a3b8;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg-void);
+    color: var(--text-primary);
+    font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #2b3140 #090b0f;
+  }
+
+  *::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: #090b0f;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: #2b3140;
+    border-radius: 3px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: #fcee0a;
+  }
+}
+
+/* Subtle tactical grid backdrop */
+.cyber-grid-bg {
+  background-color: #050507;
+  background-image:
+    radial-gradient(circle at 12% 0%, rgba(252, 238, 10, 0.06), transparent 36%),
+    radial-gradient(circle at 88% 12%, rgba(0, 240, 255, 0.05), transparent 34%),
+    radial-gradient(circle at 50% 100%, rgba(255, 0, 60, 0.04), transparent 40%),
+    linear-gradient(rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+}
+
+/* Futuristic chamfered corners */
+.cyber-clip {
+  clip-path: polygon(
+    0 0,
+    calc(100% - 12px) 0,
+    100% 12px,
+    100% 100%,
+    12px 100%,
+    0 calc(100% - 12px)
+  );
+}
+
+.cyber-clip-sm {
+  clip-path: polygon(
+    0 0,
+    calc(100% - 8px) 0,
+    100% 8px,
+    100% 100%,
+    8px 100%,
+    0 calc(100% - 8px)
+  );
+}
+
+.cyber-panel {
+  background: linear-gradient(180deg, rgba(20, 23, 31, 0.94) 0%, rgba(12, 14, 19, 0.96) 100%);
+  border: 1px solid #252a36;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+}
+
+.cyber-panel-hover {
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+
+.cyber-panel-hover:hover {
+  border-color: rgba(252, 238, 10, 0.45);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55), 0 0 18px rgba(252, 238, 10, 0.08);
+}
+
+.neon-yellow-glow {
+  box-shadow: 0 0 18px rgba(252, 238, 10, 0.25);
+}
+
+.neon-cyan-glow {
+  box-shadow: 0 0 16px rgba(0, 240, 255, 0.22);
+}
+
+.neon-red-glow {
+  box-shadow: 0 0 16px rgba(255, 0, 60, 0.25);
+}
+
+.font-mono-tech {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@keyframes fadeSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-tab-in {
+  animation: fadeSlideIn 200ms ease-out forwards;
+}
+
+@keyframes remoteSyncPulse {
+  0% {
+    box-shadow: 0 0 0 1px rgba(0, 240, 255, 0.9), 0 0 24px rgba(0, 240, 255, 0.45);
+    border-color: #00f0ff;
+  }
+  50% {
+    box-shadow: 0 0 0 1px rgba(252, 238, 10, 0.8), 0 0 20px rgba(252, 238, 10, 0.35);
+    border-color: #fcee0a;
+  }
+  100% {
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  }
+}
+
+.animate-remote-pulse {
+  animation: remoteSyncPulse 1400ms ease-out;
+}
+
+/* Remove default number spinners for clean cyber numeric controls */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  opacity: 0.45;
+}

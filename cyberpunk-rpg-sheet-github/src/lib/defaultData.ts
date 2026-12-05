@@ -1,0 +1,957 @@
+import {
+  AttackType,
+  AttributeKey,
+  CharacterSheet,
+  ImplantCategory,
+  InventoryCategory,
+  QuickhackCategory,
+  Skill,
+  SkillCategory,
+} from "@/types/rpg";
+
+export function generateId(prefix = "id"): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `${prefix}_${crypto.randomUUID().slice(0, 8)}`;
+  }
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export const ATTRIBUTE_META: Record<
+  AttributeKey,
+  {
+    label: string;
+    short: string;
+    description: string;
+    accent: string;
+  }
+> = {
+  might: {
+    label: "Potência",
+    short: "POT",
+    description:
+      "Força física, combate corpo a corpo, capacidade de carga e manuseio de armamento pesado.",
+    accent: "#ff003c",
+  },
+  reflexes: {
+    label: "Reflexos",
+    short: "REF",
+    description:
+      "Velocidade, agilidade, coordenação motora, esquiva, precisão e tempo de reação.",
+    accent: "#fcee0a",
+  },
+  presence: {
+    label: "Presença",
+    short: "PRE",
+    description:
+      "Carisma, intimidação, persuasão, liderança e influência social nas ruas ou megacorps.",
+    accent: "#c084fc",
+  },
+  intellect: {
+    label: "Intelecto",
+    short: "INT",
+    description:
+      "Raciocínio lógico, conhecimento tecnológico, investigação, engenharia e capacidade de hacking.",
+    accent: "#00f0ff",
+  },
+  vigor: {
+    label: "Vigor",
+    short: "VIG",
+    description:
+      "Resistência física, tolerância à dor, absorção de dano e resiliência sob condições extremas.",
+    accent: "#22c55e",
+  },
+};
+
+export const SKILL_CATEGORY_META: Record<
+  SkillCategory,
+  { label: string; description: string }
+> = {
+  combat: {
+    label: "Combate",
+    description: "Uso de armas, luta corporal e reação tática em tiroteios.",
+  },
+  technology: {
+    label: "Tecnologia",
+    description: "Invasão de redes, engenharia cibernética e sistemas eletrônicos.",
+  },
+  physical: {
+    label: "Físico",
+    description: "Mobilidade urbana, furtividade, resistência e pilotagem.",
+  },
+  social: {
+    label: "Social",
+    description: "Negociação, pressão psicológica e leitura de intenções.",
+  },
+  knowledge: {
+    label: "Conhecimento & Investigação",
+    description: "Perícia técnica, primeiros socorros e sobrevivência na metrópole.",
+  },
+};
+
+export const ATTACK_TYPE_LABELS: Record<AttackType, string> = {
+  firearm: "Armas de Fogo",
+  melee: "Armas Brancas",
+  unarmed: "Combate Desarmado",
+  special: "Ataque Especial",
+  cyberimplant: "Implante Cibernético",
+};
+
+export const QUICKHACK_CATEGORY_META: Record<
+  QuickhackCategory,
+  { label: string; color: string }
+> = {
+  offensive: { label: "Ofensivo", color: "#ff003c" },
+  control: { label: "Controle", color: "#fcee0a" },
+  sabotage: { label: "Sabotagem", color: "#fb923c" },
+  distraction: { label: "Distração", color: "#a855f7" },
+  defensive: { label: "Defensivo", color: "#22c55e" },
+  breach: { label: "Invasão", color: "#00f0ff" },
+};
+
+export const INVENTORY_CATEGORY_LABELS: Record<InventoryCategory, string> = {
+  weapons: "Armas",
+  ammunition: "Munições",
+  armor: "Armaduras",
+  tech: "Equipamentos Tecnológicos",
+  cyberimplants: "Implantes Cibernéticos",
+  consumables: "Consumíveis",
+  medications: "Medicamentos",
+  misc: "Diversos",
+};
+
+export const IMPLANT_CATEGORY_META: Record<
+  ImplantCategory,
+  { label: string; short: string; description: string; examples: string }
+> = {
+  neural: {
+    label: "Sistema Neural",
+    short: "NEURAL",
+    description: "Processadores sinápticos, aceleradores de reflexo e interfaces neurais.",
+    examples: "Processador neural, acelerador de percepção, interface de combate",
+  },
+  ocular: {
+    label: "Sistema Ocular",
+    short: "OCULAR",
+    description: "Óptica cibernética, sensores espectrais e rastreamento biométrico.",
+    examples: "Visão térmica, visão noturna, zoom óptico, rastreamento de alvo",
+  },
+  upper_limbs: {
+    label: "Membros Superiores",
+    short: "BRAÇOS",
+    description: "Braços biônicos, lâminas retráteis e estabilizadores de precisão.",
+    examples: "Braços cibernéticos, lâminas retráteis, ampliação de força",
+  },
+  lower_limbs: {
+    label: "Membros Inferiores",
+    short: "PERNAS",
+    description: "Pernas cibernéticas, propulsores de salto e amortecedores de impacto.",
+    examples: "Sistema de salto, aceleração de corrida, estabilizadores",
+  },
+  dermal: {
+    label: "Sistema Dérmico",
+    short: "DÉRMICO",
+    description: "Blindagem subdérmica, revestimento balístico e camuflagem óptica.",
+    examples: "Armadura subdérmica, absorção de impacto, camuflagem óptica",
+  },
+  internal: {
+    label: "Sistema Interno",
+    short: "INTERNO",
+    description: "Órgãos sintéticos, filtros sanguíneos e reguladores metabólicos.",
+    examples: "Pulmões artificiais, coração sintético, filtros de toxinas",
+  },
+  combat: {
+    label: "Sistema de Combate",
+    short: "COMBATE",
+    description: "Módulos balísticos, interfaces de armamento e contramedidas.",
+    examples: "Mira inteligente, estabilizador balístico, contramedidas",
+  },
+};
+
+export const IMPLANT_RARITY_PRESETS = [
+  "Comum // Mk.I",
+  "Incomum // Mk.II",
+  "Raro // Mk.III",
+  "Épico // Militar",
+  "Lendário // Corporativo",
+  "Protótipo // Blackwall",
+];
+
+export function createDefaultSkills(): Skill[] {
+  return [
+    // Combate
+    { id: "sk_firearms", name: "Armas de Fogo", category: "combat", linkedAttribute: "reflexes", baseRank: 0, otherModifier: 0 },
+    { id: "sk_melee", name: "Armas Brancas", category: "combat", linkedAttribute: "might", baseRank: 0, otherModifier: 0 },
+    { id: "sk_unarmed", name: "Combate Desarmado", category: "combat", linkedAttribute: "might", baseRank: 0, otherModifier: 0 },
+    { id: "sk_marksmanship", name: "Pontaria", category: "combat", linkedAttribute: "reflexes", baseRank: 0, otherModifier: 0 },
+    { id: "sk_combat_reflexes", name: "Reflexos de Combate", category: "combat", linkedAttribute: "reflexes", baseRank: 0, otherModifier: 0 },
+
+    // Tecnologia
+    { id: "sk_hacking", name: "Hacking", category: "technology", linkedAttribute: "intellect", baseRank: 0, otherModifier: 0 },
+    { id: "sk_engineering", name: "Engenharia", category: "technology", linkedAttribute: "intellect", baseRank: 0, otherModifier: 0 },
+    { id: "sk_electronics", name: "Eletrônica", category: "technology", linkedAttribute: "intellect", baseRank: 0, otherModifier: 0 },
+    { id: "sk_digital_security", name: "Segurança Digital", category: "technology", linkedAttribute: "intellect", baseRank: 0, otherModifier: 0 },
+    { id: "sk_implant_op", name: "Operação de Implantes", category: "technology", linkedAttribute: "intellect", baseRank: 0, otherModifier: 0 },
+
+    // Físico
+    { id: "sk_athletics", name: "Atletismo", category: "physical", linkedAttribute: "might", baseRank: 0, otherModifier: 0 },
+    { id: "sk_stealth", name: "Furtividade", category: "physical", linkedAttribute: "reflexes", baseRank: 0, otherModifier: 0 },
+    { id: "sk_acrobatics", name: "Acrobacia", category: "physical", linkedAttribute: "reflexes", baseRank: 0, otherModifier: 0 },
+    { id: "sk_endurance", name: "Resistência", category: "physical", linkedAttribute: "vigor", baseRank: 0, otherModifier: 0 },
+    { id: "sk_piloting", name: "Pilotagem", category: "physical", linkedAttribute: "reflexes", baseRank: 0, otherModifier: 0 },
+
+    // Social
+    { id: "sk_persuasion", name: "Persuasão", category: "social", linkedAttribute: "presence", baseRank: 0, otherModifier: 0 },
+    { id: "sk_intimidation", name: "Intimidação", category: "social", linkedAttribute: "presence", baseRank: 0, otherModifier: 0 },
+    { id: "sk_manipulation", name: "Manipulação", category: "social", linkedAttribute: "presence", baseRank: 0, otherModifier: 0 },
+    { id: "sk_negotiation", name: "Negociação", category: "social", linkedAttribute: "presence", baseRank: 0, otherModifier: 0 },
+    { id: "sk_social_perception", name: "Percepção Social", category: "social", linkedAttribute: "presence", baseRank: 0, otherModifier: 0 },
+
+    // Conhecimento & Investigação
+    { id: "sk_investigation", name: "Investigação", category: "knowledge", linkedAttribute: "intellect", baseRank: 0, otherModifier: 0 },
+    { id: "sk_medicine", name: "Medicina", category: "knowledge", linkedAttribute: "intellect", baseRank: 0, otherModifier: 0 },
+    { id: "sk_urban_survival", name: "Sobrevivência Urbana", category: "knowledge", linkedAttribute: "vigor", baseRank: 0, otherModifier: 0 },
+    { id: "sk_data_analysis", name: "Análise de Dados", category: "knowledge", linkedAttribute: "intellect", baseRank: 0, otherModifier: 0 },
+    { id: "sk_streetwise", name: "Manha (Conhecimento de Rua)", category: "knowledge", linkedAttribute: "presence", baseRank: 0, otherModifier: 0 },
+  ];
+}
+
+export function createBlankCharacter(name = "Novo Runner"): CharacterSheet {
+  const now = new Date().toISOString();
+  return {
+    id: generateId("char"),
+    createdAt: now,
+    updatedAt: now,
+    identity: {
+      name,
+      streetName: "Sem Codinome",
+      age: "25",
+      origin: "Zona Urbana",
+      occupation: "Mercenário",
+      faction: "Independente",
+      backstory: "",
+      portrait: "",
+    },
+    attributes: {
+      might: { base: 3, otherModifier: 0 },
+      reflexes: { base: 3, otherModifier: 0 },
+      presence: { base: 3, otherModifier: 0 },
+      intellect: { base: 3, otherModifier: 0 },
+      vigor: { base: 3, otherModifier: 0 },
+    },
+    hp: {
+      current: 30,
+      baseMax: 30,
+      otherMaxModifier: 0,
+    },
+    ep: {
+      current: 15,
+      baseMax: 15,
+      otherMaxModifier: 0,
+    },
+    defense: {
+      base: 10,
+      armorBonus: 0,
+      otherModifier: 0,
+    },
+    conditions: [],
+    resourceLogs: [],
+    skills: createDefaultSkills(),
+    abilities: [],
+    attacks: [],
+    quickhacks: [],
+    inventory: [],
+    carryCapacity: {
+      enabled: true,
+      maxWeight: 25,
+    },
+    eddies: 1000,
+    eddiesTransactions: [
+      {
+        id: generateId("tx"),
+        timestamp: now,
+        type: "credit",
+        amount: 1000,
+        resultingBalance: 1000,
+        reason: "Saldo inicial do personagem",
+        category: "manual",
+      },
+    ],
+    implants: [],
+    baseMaxCyberneticCapacity: 12,
+    overload: {
+      current: 0,
+      limit: 10,
+      autoIncrementOnActiveImplant: false,
+      autoIncrementAmount: 1,
+      thresholds: [
+        {
+          id: generateId("ovt"),
+          level: 4,
+          title: "Ruído Sináptico",
+          description: "Pequenas falhas visuais e aquecimento nos conectores neurais.",
+          severity: "warning",
+          effects: "Penalidade leve em testes de precisão ou concentração (a critério do Mestre).",
+        },
+        {
+          id: generateId("ovt"),
+          level: 7,
+          title: "Sobrecarga Térmica",
+          description: "Os implantes drenam energia excessiva e causam espasmos musculares.",
+          severity: "danger",
+          effects: "Custo de PE aumentado ou dano residual ao ativar implantes ativos.",
+        },
+        {
+          id: generateId("ovt"),
+          level: 10,
+          title: "Colapso Cibernético",
+          description: "Limite crítico atingido — risco iminente de blecaute neural ou ciberpsicose.",
+          severity: "critical",
+          effects: "Desligamento emergencial de implantes ou perda temporária de controle.",
+        },
+      ],
+    },
+    implantHistory: [],
+  };
+}
+
+export function createSampleCharacter(): CharacterSheet {
+  const now = new Date();
+  const minsAgo = (m: number) => new Date(now.getTime() - m * 60_000).toISOString();
+
+  const skills = createDefaultSkills().map((skill) => {
+    const sampleRanks: Record<string, number> = {
+      sk_firearms: 4,
+      sk_melee: 3,
+      sk_unarmed: 2,
+      sk_marksmanship: 4,
+      sk_combat_reflexes: 5,
+      sk_hacking: 6,
+      sk_engineering: 3,
+      sk_electronics: 4,
+      sk_digital_security: 5,
+      sk_implant_op: 4,
+      sk_athletics: 2,
+      sk_stealth: 4,
+      sk_acrobatics: 3,
+      sk_endurance: 3,
+      sk_piloting: 3,
+      sk_persuasion: 2,
+      sk_intimidation: 3,
+      sk_manipulation: 3,
+      sk_negotiation: 4,
+      sk_social_perception: 4,
+      sk_investigation: 5,
+      sk_medicine: 2,
+      sk_urban_survival: 4,
+      sk_data_analysis: 5,
+      sk_streetwise: 5,
+    };
+    return {
+      ...skill,
+      baseRank: sampleRanks[skill.id] ?? 1,
+    };
+  });
+
+  return {
+    id: "char_sample_vortex",
+    createdAt: minsAgo(240),
+    updatedAt: minsAgo(5),
+    identity: {
+      name: "Kaelen Vance",
+      streetName: "VORTEX",
+      age: "29",
+      origin: "Setor Industrial Sul // Neo-Metrópole",
+      occupation: "Netrunner & Operador Tático",
+      faction: "Independente (Ex-Divisão de Contrainteligência)",
+      backstory:
+        "Antigo analista de segurança corporativa que forjou o próprio desligamento após descobrir um protocolo clandestino de controle neural. Hoje atua nas sombras da metrópole vendendo invasões cirúrgicas, extração de dados e suporte tático de alto risco — sempre equilibrando o limite térmico de seu deck neural.",
+      portrait: "",
+    },
+    attributes: {
+      might: { base: 4, otherModifier: 0, notes: "Treinamento tático urbano" },
+      reflexes: { base: 6, otherModifier: 0, notes: "Coordenação acima da média" },
+      presence: { base: 4, otherModifier: 0 },
+      intellect: { base: 7, otherModifier: 0, notes: "Especialista em arquitetura de rede" },
+      vigor: { base: 5, otherModifier: 0 },
+    },
+    hp: {
+      current: 44,
+      baseMax: 42,
+      otherMaxModifier: 0,
+    },
+    ep: {
+      current: 26,
+      baseMax: 24,
+      otherMaxModifier: 0,
+    },
+    defense: {
+      base: 10,
+      armorBonus: 3,
+      otherModifier: 0,
+    },
+    conditions: [
+      {
+        id: "cond_1",
+        name: "Estresse Neural Leve",
+        description: "Zumbido persistente na interface após invasão prolongada.",
+        severity: "warning",
+        active: true,
+        duration: "2 cenas",
+        source: "Protocolo de Quebra",
+      },
+      {
+        id: "cond_2",
+        name: "Visão Térmica Calibrada",
+        description: "Assinaturas de calor destacadas através de fumaça leve.",
+        severity: "info",
+        active: true,
+        duration: "Contínuo",
+        source: "Óptica Kiroshi Mk.III",
+      },
+    ],
+    resourceLogs: [
+      {
+        id: "log_1",
+        timestamp: minsAgo(42),
+        resource: "hp",
+        delta: -8,
+        previousValue: 52,
+        resultingValue: 44,
+        reason: "Rajada de submetralhadora inimiga (Setor 4)",
+        sourceType: "damage",
+      },
+      {
+        id: "log_2",
+        timestamp: minsAgo(25),
+        resource: "ep",
+        delta: -4,
+        previousValue: 30,
+        resultingValue: 26,
+        reason: "Quickhack: Curto-Circuito Sináptico",
+        sourceType: "quickhack",
+      },
+    ],
+    skills,
+    abilities: [
+      {
+        id: "ab_1",
+        name: "Varredura Tática de Rede",
+        icon: "radar",
+        description:
+          "Mapeia instantaneamente câmeras, torretas e alvos conectados na rede local em um raio amplo.",
+        epCost: 3,
+        damage: "",
+        abilityType: "Tática / Suporte",
+        range: "30 metros",
+        duration: "3 rodadas",
+        cooldown: "1 cena",
+        specialEffects: "Revela posições inimigas e reduz custo do próximo Quickhack em 1 PE (a critério do Mestre).",
+        requirements: "Interface Neural ativa",
+        pinnedToHud: true,
+      },
+      {
+        id: "ab_2",
+        name: "Disparo em Rajada Precisa",
+        icon: "crosshair",
+        description:
+          "Compensa o recuo da arma sincronizando a óptica cibernética com o gatilho inteligente.",
+        epCost: 4,
+        damage: "+2d6 Balístico",
+        abilityType: "Combate",
+        range: "Alcance da arma",
+        duration: "Instantâneo",
+        cooldown: "2 rodadas",
+        specialEffects: "Ignora cobertura parcial leve.",
+        requirements: "Arma de fogo equipada",
+        pinnedToHud: true,
+      },
+      {
+        id: "ab_3",
+        name: "Protocolo Fantasma",
+        icon: "eye-off",
+        description:
+          "Mascara a assinatura biométrica e digital do operador perante drones e sensores automáticos.",
+        epCost: 5,
+        damage: "",
+        abilityType: "Furtividade",
+        range: "Pessoal",
+        duration: "5 minutos",
+        cooldown: "1 cena",
+        specialEffects: "Concede vantagem narrativa contra vigilância eletrônica.",
+        requirements: "Hacking >= 4",
+        pinnedToHud: false,
+      },
+    ],
+    attacks: [
+      {
+        id: "atk_1",
+        name: "Pistola Inteligente 'Kenshin-X'",
+        attackType: "firearm",
+        damage: "2d8 + 4 Balístico",
+        range: "25m (Médio)",
+        epCost: 0,
+        linkedAttribute: "reflexes",
+        linkedSkillId: "sk_firearms",
+        description: "Pistola semiautomática com micro-projéteis guiados por link inteligente.",
+        additionalEffects: "Modo rajada consome 2 munições extras para +1d6 de dano.",
+        pinnedToHud: true,
+      },
+      {
+        id: "atk_2",
+        name: "Lâmina Monomolecular Retrátil",
+        attackType: "cyberimplant",
+        damage: "2d10 + 3 Cortante",
+        range: "Corpo a Corpo (1,5m)",
+        epCost: 2,
+        linkedAttribute: "reflexes",
+        linkedSkillId: "sk_melee",
+        description: "Lâmina de alta frequência integrada ao antebraço direito.",
+        additionalEffects: "Perfura blindagem leve; requer 2 PE para superaquecer o fio.",
+        pinnedToHud: true,
+      },
+      {
+        id: "atk_3",
+        name: "Golpe Tático com Cotoveleira Reforçada",
+        attackType: "unarmed",
+        damage: "1d6 + 2 Impacto",
+        range: "Corpo a Corpo",
+        epCost: 0,
+        linkedAttribute: "might",
+        linkedSkillId: "sk_unarmed",
+        description: "Ataque rápido de curta distância para desestabilizar o oponente.",
+        additionalEffects: "Pode empurrar o alvo ou forçar teste de equilíbrio.",
+        pinnedToHud: false,
+      },
+    ],
+    quickhacks: [
+      {
+        id: "qh_1",
+        name: "Curto-Circuito Sináptico",
+        icon: "zap",
+        category: "offensive",
+        description:
+          "Envia um pico de tensão direto para os implantes do alvo, causando choque elétrico severo.",
+        epCost: 4,
+        range: "20 metros (Linha de visão)",
+        duration: "Instantâneo",
+        executionTime: "1 Ação",
+        effects: "Causa 3d6 de dano elétrico; dano dobrado contra drones e mechs.",
+        requirements: "Alvo com implantes ou sistema eletrônico",
+        consequences: "Aumenta alerta de rastreamento da rede local.",
+        pinnedToHud: true,
+      },
+      {
+        id: "qh_2",
+        name: "Reinicialização Óptica",
+        icon: "eye",
+        category: "control",
+        description:
+          "Força um reboot emergencial nos sensores ópticos ou visores do alvo.",
+        epCost: 3,
+        range: "25 metros",
+        duration: "2 rodadas",
+        executionTime: "1 Ação",
+        effects: "Alvo fica cego temporariamente e sofre penalidade severa em ataques.",
+        requirements: "Visão direta ou acesso via câmera",
+        consequences: "Se bloqueado por ICE, causa feedback de 1 PE.",
+        pinnedToHud: true,
+      },
+      {
+        id: "qh_3",
+        name: "Travamento de Arma",
+        icon: "lock",
+        category: "sabotage",
+        description:
+          "Corrompe o firmware de segurança da arma inteligente ou trava o ferrolho eletrônico.",
+        epCost: 3,
+        range: "20 metros",
+        duration: "2 rodadas",
+        executionTime: "1 Ação",
+        effects: "Impede disparos até o alvo gastar uma ação para reiniciar a arma.",
+        requirements: "Arma com componente eletrônico",
+        consequences: "Nenhum efeito em armas puramente mecânicas antigas.",
+        pinnedToHud: false,
+      },
+      {
+        id: "qh_4",
+        name: "Quebra de Firewall (Breach)",
+        icon: "terminal",
+        category: "breach",
+        description:
+          "Abre uma porta traseira na sub-rede inimiga expondo vulnerabilidades.",
+        epCost: 5,
+        range: "30 metros",
+        duration: "1 cena",
+        executionTime: "1 Ação Completa",
+        effects: "Reduz defesas digitais e permite invadir dispositivos conectados sem linha de visão.",
+        requirements: "Acesso a um ponto de rede ou terminal",
+        consequences: "Ativa contramedidas se falhar na rolagem de Hacking.",
+        pinnedToHud: false,
+      },
+      {
+        id: "qh_5",
+        name: "Barreira ICE Portátil",
+        icon: "shield",
+        category: "defensive",
+        description:
+          "Ergue uma camada extra de criptografia defensiva protegendo o deck neural do usuário.",
+        epCost: 3,
+        range: "Pessoal",
+        duration: "3 rodadas",
+        executionTime: "Ação Rápida",
+        effects: "Bloqueia o próximo Quickhack hostil ou reduz dano neural pela metade.",
+        requirements: "Deck Neural equipado",
+        consequences: "Aquece o processador neural levemente.",
+        pinnedToHud: false,
+      },
+    ],
+    inventory: [
+      {
+        id: "inv_1",
+        name: "Pistola Inteligente 'Kenshin-X'",
+        icon: "crosshair",
+        description: "Arma lateral compacta com interface de mira integrada.",
+        quantity: 1,
+        weight: 1.4,
+        category: "weapons",
+        specialEffects: "Sincroniza com implantes de mira para disparos de precisão.",
+        equipped: true,
+      },
+      {
+        id: "inv_2",
+        name: "Jaqueta Balística de Aramida",
+        icon: "shield",
+        description: "Jaqueta urbana reforçada com placas flexíveis de fibra balística.",
+        quantity: 1,
+        weight: 2.8,
+        category: "armor",
+        specialEffects: "+3 Defesa (já configurado na aba Status). Resistente a estilhaços.",
+        equipped: true,
+      },
+      {
+        id: "inv_3",
+        name: "Cyberdeck 'Specter Mk.IV'",
+        icon: "cpu",
+        description: "Deck portátil de invasão de alto fluxo com 6 slots de daemon.",
+        quantity: 1,
+        weight: 0.6,
+        category: "tech",
+        specialEffects: "Permite executar Quickhacks em combate e conexões remotas.",
+        equipped: true,
+      },
+      {
+        id: "inv_4",
+        name: "Munição Inteligente 9mm (Caixa)",
+        icon: "package",
+        description: "Cartuchos com micro-giroscópios guiados por pulso de rádio.",
+        quantity: 3,
+        weight: 0.4,
+        category: "ammunition",
+        specialEffects: "18 projéteis por caixa.",
+        equipped: false,
+      },
+      {
+        id: "inv_5",
+        name: "Injetor MaxDoc Mk.II",
+        icon: "heart-pulse",
+        description: "Inalador/injetor de nanobots coagulantes de ação imediata.",
+        quantity: 2,
+        weight: 0.2,
+        category: "medications",
+        specialEffects: "Recupera 15 PV instantaneamente ao ser consumido.",
+        equipped: false,
+      },
+      {
+        id: "inv_6",
+        name: "Estimulante Neural 'Synap-Boost'",
+        icon: "zap",
+        description: "Ampola bioquímica que acelera a regeneração de energia neural.",
+        quantity: 2,
+        weight: 0.1,
+        category: "consumables",
+        specialEffects: "Restaura 8 PE, mas pode gerar 1 ponto de sobrecarga.",
+        equipped: false,
+      },
+    ],
+    carryCapacity: {
+      enabled: true,
+      maxWeight: 22,
+    },
+    eddies: 14500,
+    eddiesTransactions: [
+      {
+        id: "tx_1",
+        timestamp: minsAgo(180),
+        type: "credit",
+        amount: 20000,
+        resultingBalance: 20000,
+        reason: "Pagamento do contrato: Extração de dados na Torre Meridian",
+        category: "manual",
+      },
+      {
+        id: "tx_2",
+        timestamp: minsAgo(120),
+        type: "debit",
+        amount: 4500,
+        resultingBalance: 15500,
+        reason: "Compra de implante: Reforço Muscular Hidráulico",
+        category: "implant_purchase",
+      },
+      {
+        id: "tx_3",
+        timestamp: minsAgo(90),
+        type: "debit",
+        amount: 1000,
+        resultingBalance: 14500,
+        reason: "Taxa de manutenção clínica (Ripperdoc Viktor)",
+        category: "implant_install",
+      },
+    ],
+    implants: [
+      {
+        id: "imp_1",
+        name: "Processador Neural 'Synapse-9'",
+        icon: "cpu",
+        category: "neural",
+        description:
+          "Co-processador cortical que expande a banda de raciocínio e aumenta a reserva de energia neural.",
+        rarity: "Épico // Militar",
+        purchaseCost: 6200,
+        installCost: 800,
+        removalCost: 400,
+        bonuses: [
+          { id: "m1", targetType: "attribute", targetKey: "intellect", value: 2 },
+          { id: "m2", targetType: "max_ep", value: 6 },
+          { id: "m3", targetType: "max_capacity", value: 2 },
+        ],
+        penalties: [
+          { id: "p1", targetType: "attribute", targetKey: "vigor", value: -1 },
+        ],
+        sideEffectsText: "Enxaquecas leves quando submetido a interferência eletromagnética.",
+        requirements: "Intelecto >= 5",
+        capacityCost: 3,
+        weight: 0.3,
+        specialEffects: "Expande a capacidade cibernética em +2 graças ao balanceamento sináptico.",
+        activationMode: "passive",
+        epCost: 0,
+        duration: "Contínuo",
+        cooldown: "-",
+        activeEffects: "",
+        installed: true,
+        enabled: true,
+        isActive: false,
+      },
+      {
+        id: "imp_2",
+        name: "Óptica Kiroshi Mk.III",
+        icon: "eye",
+        category: "ocular",
+        description:
+          "Conjunto ocular de alta definição com scanner biométrico, zoom 8x e sobreposição tática.",
+        rarity: "Raro // Mk.III",
+        purchaseCost: 3800,
+        installCost: 500,
+        removalCost: 300,
+        bonuses: [
+          { id: "m4", targetType: "skill", targetKey: "sk_marksmanship", value: 2 },
+          { id: "m5", targetType: "skill", targetKey: "sk_investigation", value: 2 },
+        ],
+        penalties: [],
+        sideEffectsText: "Brilho óptico visível no escuro absoluto durante varreduras ativas.",
+        requirements: "Nenhum",
+        capacityCost: 2,
+        weight: 0.2,
+        specialEffects: "Zoom óptico 8x, visão térmica e identificação rápida de ameaças.",
+        activationMode: "passive",
+        epCost: 0,
+        duration: "Contínuo",
+        cooldown: "-",
+        activeEffects: "",
+        installed: true,
+        enabled: true,
+        isActive: false,
+      },
+      {
+        id: "imp_3",
+        name: "Revestimento Subdérmico 'Aegis'",
+        icon: "shield",
+        category: "dermal",
+        description:
+          "Malha de carbono e microplacas de titânio implantadas sob a derme para absorver impactos balísticos.",
+        rarity: "Raro // Mk.III",
+        purchaseCost: 5000,
+        installCost: 900,
+        removalCost: 500,
+        bonuses: [
+          { id: "m6", targetType: "defense", value: 3 },
+          { id: "m7", targetType: "max_hp", value: 10 },
+        ],
+        penalties: [
+          { id: "p2", targetType: "skill", targetKey: "sk_stealth", value: -1 },
+        ],
+        sideEffectsText: "Aumenta rigidez articular e dispara detectores de metal industriais.",
+        requirements: "Vigor >= 4",
+        capacityCost: 3,
+        weight: 1.5,
+        specialEffects: "Reduz impacto de estilhaços e golpes cortantes superficiais.",
+        activationMode: "passive",
+        epCost: 0,
+        duration: "Contínuo",
+        cooldown: "-",
+        activeEffects: "",
+        installed: true,
+        enabled: true,
+        isActive: false,
+      },
+      {
+        id: "imp_4",
+        name: "Acelerador Sandevistan 'Kestrel'",
+        icon: "zap",
+        category: "combat",
+        description:
+          "Estimulador espinhal de combate que comprime a percepção temporal por alguns segundos explosivos.",
+        rarity: "Lendário // Corporativo",
+        purchaseCost: 11500,
+        installCost: 1500,
+        removalCost: 800,
+        bonuses: [
+          { id: "m8", targetType: "attribute", targetKey: "reflexes", value: 3 },
+          { id: "m9", targetType: "defense", value: 2 },
+          { id: "m10", targetType: "skill", targetKey: "sk_combat_reflexes", value: 3 },
+        ],
+        penalties: [
+          { id: "p3", targetType: "custom", value: -1, label: "Exaustão pós-uso (+1 Sobrecarga)" },
+        ],
+        sideEffectsText: "Alto aquecimento espinhal; uso consecutivo acelera risco de sobrecarga.",
+        requirements: "Reflexos >= 5",
+        capacityCost: 4,
+        weight: 0.9,
+        specialEffects: "Permite agir em câmera lenta percebida durante janelas críticas de combate.",
+        activationMode: "active",
+        epCost: 6,
+        duration: "2 rodadas",
+        cooldown: "3 rodadas",
+        activeEffects: "+3 Reflexos, +2 Defesa, +3 Reflexos de Combate e uma ação de movimento extra.",
+        installed: true,
+        enabled: true,
+        isActive: false,
+        pinnedToHud: true,
+      },
+      {
+        id: "imp_5",
+        name: "Braços Hidráulicos 'Gorilla-Lite'",
+        icon: "wrench",
+        category: "upper_limbs",
+        description:
+          "Atuadores miofibrilares de alta potência projetados para força bruta e arrombamento.",
+        rarity: "Incomum // Mk.II",
+        purchaseCost: 4500,
+        installCost: 600,
+        removalCost: 400,
+        bonuses: [
+          { id: "m11", targetType: "attribute", targetKey: "might", value: 2 },
+          { id: "m12", targetType: "skill", targetKey: "sk_unarmed", value: 3 },
+        ],
+        penalties: [
+          { id: "p4", targetType: "skill", targetKey: "sk_electronics", value: -1 },
+        ],
+        sideEffectsText: "Menor sensibilidade tátil em trabalhos minuciosos.",
+        requirements: "Nenhum",
+        capacityCost: 3,
+        weight: 2.2,
+        specialEffects: "Permite forçar portas hidráulicas e dobrar grades metálicas.",
+        activationMode: "passive",
+        epCost: 0,
+        duration: "Contínuo",
+        cooldown: "-",
+        activeEffects: "",
+        installed: false,
+        enabled: true,
+        isActive: false,
+      },
+      {
+        id: "imp_6",
+        name: "Propulsores Tendinosos 'Lynx'",
+        icon: "flame",
+        category: "lower_limbs",
+        description:
+          "Tendões reforçados com amortecimento pneumático para saltos duplos e aterrissagens silenciosas.",
+        rarity: "Raro // Mk.III",
+        purchaseCost: 5200,
+        installCost: 700,
+        removalCost: 400,
+        bonuses: [
+          { id: "m13", targetType: "skill", targetKey: "sk_acrobatics", value: 3 },
+          { id: "m14", targetType: "skill", targetKey: "sk_athletics", value: 2 },
+        ],
+        penalties: [],
+        sideEffectsText: "Requer calibração após quedas acima de 12 metros.",
+        requirements: "Nenhum",
+        capacityCost: 2,
+        weight: 1.6,
+        specialEffects: "Permite salto impulsionado e reduz dano de queda pela metade.",
+        activationMode: "active",
+        epCost: 2,
+        duration: "1 rodada",
+        cooldown: "1 rodada",
+        activeEffects: "Impulso vertical de até 4 metros com absorção total de ruído.",
+        installed: false,
+        enabled: true,
+        isActive: false,
+      },
+    ],
+    baseMaxCyberneticCapacity: 14,
+    overload: {
+      current: 3,
+      limit: 12,
+      autoIncrementOnActiveImplant: true,
+      autoIncrementAmount: 1,
+      thresholds: [
+        {
+          id: "ovt_1",
+          level: 4,
+          title: "Estática Neural",
+          description: "Interferências ocasionais no HUD ocular e tremores leves nos dedos.",
+          severity: "warning",
+          effects: "-1 em testes de concentração ou hacking prolongado (configurável pelo Mestre).",
+        },
+        {
+          id: "ovt_2",
+          level: 8,
+          title: "Superaquecimento Cibernético",
+          description: "Os dissipadores térmicos operam no limite e os implantes drenam mais energia.",
+          severity: "danger",
+          effects: "Implantes ativos custam +1 PE adicional; risco de fadiga extrema.",
+        },
+        {
+          id: "ovt_3",
+          level: 12,
+          title: "Limiar de Ciberpsicose",
+          description: "Sobrecarga crítica do córtex — desconexão iminente ou surto neural.",
+          severity: "critical",
+          effects: "Teste imediato de Vigor/Presença ou desligamento emergencial dos sistemas.",
+        },
+      ],
+    },
+    implantHistory: [
+      {
+        id: "ih_1",
+        timestamp: minsAgo(180),
+        implantId: "imp_1",
+        implantName: "Processador Neural 'Synapse-9'",
+        action: "install",
+        details: "Instalado com sucesso. Capacidade utilizada ajustada.",
+        eddiesCost: 800,
+      },
+      {
+        id: "ih_2",
+        timestamp: minsAgo(120),
+        implantId: "imp_5",
+        implantName: "Braços Hidráulicos 'Gorilla-Lite'",
+        action: "purchase",
+        details: "Adquirido e armazenado no inventário.",
+        eddiesCost: 4500,
+      },
+    ],
+  };
+}
