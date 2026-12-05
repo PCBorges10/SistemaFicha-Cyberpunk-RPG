@@ -1,0 +1,11 @@
+[build]
+  base = "cyberpunk-rpg-sheet-github"
+  command = "npm ci --include=dev && npm run build"
+  publish = ".next"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
