@@ -5,16 +5,23 @@ let cachedSql: ReturnType<typeof postgres> | null = null;
 
 export function getDatabase() {
   if (!cachedSql) {
-    const connectionString = process.env.DATABASE_URL;
-    if (!connectionString) {
+    const rawUrl = process.env.DATABASE_URL;
+    if (!rawUrl) {
       throw new Error("A variável de ambiente DATABASE_URL não está definida.");
     }
-    cachedSql = postgres(connectionString, {
+    const cleanUrl = rawUrl.split("?")[0];
+    cachedSql = postgres(cleanUrl, {
       prepare: false,
-      ssl: "require",
-      max: 1,
+      fetch_types: false,
+      ssl: { rejectUnauthorized: false },
+      max: 3,
+      idle_timeout: 5,
+      connect_timeout: 10,
+      max_lifetime: 60,
     });
   }
+  return { sql: cachedSql };
+}
   return { sql: cachedSql };
 }
 
