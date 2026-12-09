@@ -5,60 +5,49 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
-import {
-  AUTH_EVENTS,
-  getSettings,
-  getUser,
-  handleAuthCallback,
-  logout as identityLogout,
-  MissingIdentityError,
-  onAuthChange,
-  refreshSession as identityRefreshSession,
-  type Settings,
-  type User,
-} from "@netlify/identity";
+import type { User } from "@supabase/supabase-js";
+import { createClient } from "@/lib/supabase/client";
 import { Profile, UserRole } from "@/types/database";
 import { sendPresenceHeartbeat } from "@/lib/repositories/characterRepository";
 
-function userToProfile(u: User | null): Profile | null {
+function buildFallbackProfile(u: User | null): Profile | null {
   if (!u || !u.id) return null;
-  const roles = Array.isArray(u.roles) ? u.roles : [];
-  const isGM = roles.includes("gm") || roles.includes("admin");
+
+  const roles = Array.isArray(u.app_metadata?.roles) ? u.app_metadata.roles : [];
+  const isGM =
+    u.app_metadata?.role === "gm" ||
+    roles.includes("gm") ||
+    roles.includes("admin");
   const role: UserRole = isGM ? "gm" : "player";
+
   const metaName =
-    typeof u.userMetadata?.full_name === "string"
-      ? u.userMetadata.full_name.trim()
+    typeof u.user_metadata?.full_name === "string"
+      ? u.user_metadata.full_name.trim()
       : "";
   const displayName =
-    metaName ||
-    u.name?.trim() ||
-    (u.email ? u.email.split("@")[0] : "Operador");
+    metaName || (u.email ? u.email.split("@")[0] : "Operador");
 
   return {
     id: u.id,
     display_name: displayName,
     email: u.email ?? "",
     role,
-    created_at: u.createdAt ?? new Date().toISOString(),
+    created_at: u.created_at ?? new Date().toISOString(),
   };
 }
 
 interface AuthContextValue {
   user: User | null;
   profile: Profile | null;
-  settings: Settings | null;
   loading: boolean;
-  isIdentityAvailable: boolean;
   isGM: boolean;
-  pendingInviteToken: string | null;
   pendingRecovery: boolean;
-  clearPendingInvite: () => void;
   clearPendingRecovery: () => void;
   refreshProfile: () => Promise<Profile | null>;
-  refreshTokenAndRoles: () => Promise<Profile | null>;
   signOut: () => Promise<void>;
 }
 
@@ -66,40 +55,54 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const supabase = useMemo(() => createClient(), []);
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [settings, setSettings] = useState<Settings | null>(null);
   const [loading, setLoading] = useState(true);
-  const [isIdentityAvailable, setIsIdentityAvailable] = useState(true);
-  const [pendingInviteToken, setPendingInviteToken] = useState<string | null>(
-    null
-  );
   const [pendingRecovery, setPendingRecovery] = useState(false);
 
-  const syncUserState = useCallback((nextUser: User | null) => {
-    setUser(nextUser);
-    const nextProfile = userToProfile(nextUser);
-    setProfile(nextProfile);
-    return nextProfile;
-  }, []);
+  const syncUserAndProfile = useCallback(
+    async (nextUser: User | null): Promise<Profile | null> => {
+      setUser(nextUser);
+      if (!nextUser) {
+        setProfile(null);
+        return null;
+      }
+
+      const fallback = buildFallbackProfile(nextUser);
+      setProfile(fallback);
+
+      try {
+        const res = await fetch("/api/me", {
+          credentials: "include",
+          cache: "no-store",
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { profile?: Profile };
+          if (data.profile) {
+            setProfile(data.profile);
+            return data.profile;
+          }
+        }
+      } catch {
+        // Mantém o perfil fallback caso a API ainda esteja carregando
+      }
+
+      return fallback;
+    },
+    []
+  );
 
   const refreshProfile = useCallback(async () => {
     try {
-      const current = await getUser();
-      return syncUserState(current);
+      const {
+        data: { user: current },
+      } = await supabase.auth.getUser();
+      return await syncUserAndProfile(current ?? null);
     } catch {
-      return syncUserState(null);
+      return await syncUserAndProfile(null);
     }
-  }, [syncUserState]);
-
-  const refreshTokenAndRoles = useCallback(async () => {
-    try {
-      await identityRefreshSession();
-      return await refreshProfile();
-    } catch {
-      return refreshProfile();
-    }
-  }, [refreshProfile]);
+  }, [supabase, syncUserAndProfile]);
 
   useEffect(() => {
     let active = true;
@@ -107,45 +110,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const init = async () => {
       setLoading(true);
       try {
-        // 1. Check Identity availability & enabled providers/settings
-        try {
-          const s = await getSettings();
-          if (active) {
-            setSettings(s);
-            setIsIdentityAvailable(true);
-          }
-        } catch (err) {
-          if (active) {
-            if (err instanceof MissingIdentityError) {
-              setIsIdentityAvailable(false);
-            } else {
-              // Identity does not run under local next dev / netlify dev
-              setIsIdentityAvailable(false);
-            }
-          }
-        }
-
-        // 2. Process OAuth / confirmation / invite / recovery URL hash callbacks
-        try {
-          const cb = await handleAuthCallback();
-          if (active && cb) {
-            if (cb.type === "invite" && cb.token) {
-              setPendingInviteToken(cb.token);
-            } else if (cb.type === "recovery") {
-              setPendingRecovery(true);
-              if (cb.user) syncUserState(cb.user);
-            } else if (cb.user) {
-              syncUserState(cb.user);
-            }
-          }
-        } catch {
-          // Ignore if no callback or Identity unavailable locally
-        }
-
-        // 3. Read current authenticated user
-        const current = await getUser();
+        const {
+          data: { user: current },
+        } = await supabase.auth.getUser();
         if (active) {
-          syncUserState(current);
+          await syncUserAndProfile(current ?? null);
         }
       } finally {
         if (active) setLoading(false);
@@ -154,24 +123,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     void init();
 
-    const unsubscribe = onAuthChange((event, nextUser) => {
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
-      if (event === AUTH_EVENTS.RECOVERY) {
+      if (event === "PASSWORD_RECOVERY") {
         setPendingRecovery(true);
       }
-      syncUserState(nextUser);
-      setLoading(false);
+      void syncUserAndProfile(session?.user ?? null).finally(() => {
+        if (active) setLoading(false);
+      });
     });
 
     return () => {
       active = false;
-      unsubscribe();
+      subscription.unsubscribe();
     };
-  }, [syncUserState]);
+  }, [supabase, syncUserAndProfile]);
 
-  // Presence heartbeat every 15s while authenticated (keeps ONLINE dot live in GM Dashboard)
+  // Heartbeat de presença a cada 15s enquanto autenticado
   useEffect(() => {
-    if (!user || !isIdentityAvailable) return;
+    if (!user) return;
     void sendPresenceHeartbeat(null);
     const interval = setInterval(() => {
       if (document.visibilityState === "visible") {
@@ -179,32 +151,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     }, 15_000);
     return () => clearInterval(interval);
-  }, [isIdentityAvailable, user]);
+  }, [user]);
 
   const signOut = useCallback(async () => {
     try {
-      await identityLogout();
+      await supabase.auth.signOut();
     } catch {
-      // Clear local UI state even if offline
+      // Limpa o estado local mesmo se estiver offline
     }
-    syncUserState(null);
+    setUser(null);
+    setProfile(null);
     router.push("/login");
     router.refresh();
-  }, [router, syncUserState]);
+  }, [router, supabase]);
 
   const value: AuthContextValue = {
     user,
     profile,
-    settings,
     loading,
-    isIdentityAvailable,
     isGM: profile?.role === "gm",
-    pendingInviteToken,
     pendingRecovery,
-    clearPendingInvite: () => setPendingInviteToken(null),
     clearPendingRecovery: () => setPendingRecovery(false),
     refreshProfile,
-    refreshTokenAndRoles,
     signOut,
   };
 
