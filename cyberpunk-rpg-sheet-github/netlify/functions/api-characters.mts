@@ -1,8 +1,8 @@
 import type { Config, Context } from "@netlify/functions";
-import { getDatabase, jsonResponse, requireAuthenticatedUser } from "./_shared/auth-db";
 import {
   errorResponse,
   formatCharacterRow,
+  getDatabase,
   jsonResponse,
   RawJoinedCharacterRow,
   requireAuthenticatedUser,
