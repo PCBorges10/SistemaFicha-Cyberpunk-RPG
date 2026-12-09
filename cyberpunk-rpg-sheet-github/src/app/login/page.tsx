@@ -1,49 +1,25 @@
 "use client";
 
-import React, { Suspense, useState } from "react";
+import React, { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   CheckCircle2,
-  Cloud,
   KeyRound,
   Lock,
   Mail,
   Terminal,
 } from "lucide-react";
-import {
-  AuthError,
-  login,
-  MissingIdentityError,
-  oauthLogin,
-  requestPasswordRecovery,
-  updateUser,
-  type AuthProvider as NetlifyAuthProvider,
-} from "@netlify/identity";
+import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/context/AuthContext";
 import { INPUT_CLASS, LABEL_CLASS } from "@/components/ui/CyberUi";
-
-const EXTERNAL_PROVIDERS: Array<{
-  key: NetlifyAuthProvider;
-  label: string;
-}> = [
-  { key: "google", label: "Google" },
-  { key: "github", label: "GitHub" },
-  { key: "gitlab", label: "GitLab" },
-  { key: "bitbucket", label: "Bitbucket" },
-];
 
 function LoginFormContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const {
-    isIdentityAvailable,
-    settings,
-    refreshProfile,
-    pendingRecovery,
-    clearPendingRecovery,
-  } = useAuth();
+  const supabase = useMemo(() => createClient(), []);
+  const { refreshProfile, pendingRecovery, clearPendingRecovery } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -53,10 +29,6 @@ function LoginFormContent() {
   const [error, setError] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
-  const enabledOAuthProviders = EXTERNAL_PROVIDERS.filter(
-    (p) => settings?.providers?.[p.key] === true
-  );
-
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -64,7 +36,24 @@ function LoginFormContent() {
     setSubmitting(true);
 
     try {
-      await login(email.trim(), password);
+      const { error: signInError } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+
+      if (signInError) {
+        if (signInError.message.includes("Invalid login credentials")) {
+          setError("E-mail ou senha incorretos.");
+        } else if (signInError.message.includes("Email not confirmed")) {
+          setError(
+            "E-mail ainda não confirmado. Verifique sua caixa de entrada."
+          );
+        } else {
+          setError(signInError.message);
+        }
+        return;
+      }
+
       const profile = await refreshProfile();
 
       const redirectTo = searchParams.get("redirectTo");
@@ -77,17 +66,9 @@ function LoginFormContent() {
       }
       router.refresh();
     } catch (err) {
-      if (err instanceof MissingIdentityError) {
-        setError(
-          "Netlify Identity indisponível neste ambiente. Publique o site na Netlify e habilite o Netlify Identity no painel."
-        );
-      } else if (err instanceof AuthError) {
-        setError(err.message || "Credenciais inválidas.");
-      } else {
-        setError(
-          err instanceof Error ? err.message : "Erro inesperado ao autenticar."
-        );
-      }
+      setError(
+        err instanceof Error ? err.message : "Erro inesperado ao autenticar."
+      );
     } finally {
       setSubmitting(false);
     }
@@ -99,7 +80,18 @@ function LoginFormContent() {
     setInfoMsg(null);
     setSubmitting(true);
     try {
-      await requestPasswordRecovery(email.trim());
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(
+        email.trim(),
+        {
+          redirectTo: `${window.location.origin}/login`,
+        }
+      );
+
+      if (resetError) {
+        setError(resetError.message);
+        return;
+      }
+
       setInfoMsg(
         "Link de recuperação enviado! Verifique seu e-mail para redefinir a senha."
       );
@@ -124,7 +116,15 @@ function LoginFormContent() {
     }
     setSubmitting(true);
     try {
-      await updateUser({ password: newPassword });
+      const { error: updateError } = await supabase.auth.updateUser({
+        password: newPassword,
+      });
+
+      if (updateError) {
+        setError(updateError.message);
+        return;
+      }
+
       clearPendingRecovery();
       const profile = await refreshProfile();
       router.push(profile?.role === "gm" ? "/gm" : "/characters");
@@ -145,31 +145,15 @@ function LoginFormContent() {
         <div className="text-center space-y-2">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xs bg-[#fcee0a]/10 border border-[#fcee0a]/40 text-[#fcee0a] text-[10px] font-mono-tech uppercase tracking-[0.22em]">
             <Terminal className="w-3.5 h-3.5" />
-            NETLINK AUTHENTICATION // NETLIFY IDENTITY
+            NETLINK AUTHENTICATION // SUPABASE AUTH
           </div>
           <h1 className="text-3xl font-extrabold tracking-tight text-white font-mono-tech">
             NETSHELL<span className="text-[#fcee0a]">.OS</span>
           </h1>
           <p className="text-xs text-slate-400">
-            Acesse suas fichas de RPG sincronizadas em tempo real na Netlify.
+            Acesse suas fichas de RPG sincronizadas em tempo real na nuvem.
           </p>
         </div>
-
-        {/* Notice when testing locally without Netlify Identity deploy */}
-        {!isIdentityAvailable && (
-          <div className="p-4 rounded-sm bg-[#fcee0a]/10 border border-[#fcee0a]/50 space-y-2 text-xs">
-            <div className="flex items-center gap-2 font-mono-tech font-bold uppercase text-[#fcee0a]">
-              <Cloud className="w-4 h-4 shrink-0" />
-              Netlify Identity requer Deploy na Netlify
-            </div>
-            <p className="text-slate-300 leading-relaxed">
-              O <strong>Netlify Identity</strong> não funciona em{" "}
-              <code className="text-[#00f0ff]">localhost</code>. Publique este
-              projeto na Netlify, habilite <strong>Identity</strong> no painel
-              do site e acesse pela URL pública (ou Deploy Preview).
-            </p>
-          </div>
-        )}
 
         <div className="cyber-panel rounded-sm p-6 border-t-2 border-t-[#fcee0a] space-y-5">
           <div className="flex items-center justify-between text-[11px] font-mono-tech text-slate-500 border-b border-[#252a36] pb-3">
@@ -311,38 +295,15 @@ function LoginFormContent() {
             </form>
           )}
 
-          {/* Dynamically rendered OAuth buttons based on Netlify Identity getSettings() */}
-          {enabledOAuthProviders.length > 0 && !pendingRecovery && !showForgot && (
-            <div className="pt-3 border-t border-[#252a36] space-y-2">
-              <div className="text-[10px] font-mono-tech uppercase text-center text-slate-500">
-                Ou entrar com provedor externo
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                {enabledOAuthProviders.map((prov) => (
-                  <button
-                    key={prov.key}
-                    type="button"
-                    onClick={() => oauthLogin(prov.key)}
-                    className="py-2 px-3 rounded-xs border border-[#363d4f] bg-[#10131b] hover:border-[#00f0ff] text-xs font-mono-tech text-slate-200 hover:text-[#00f0ff] cursor-pointer"
-                  >
-                    {prov.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {!settings?.disableSignup && (
-            <div className="pt-4 border-t border-[#252a36] text-center text-xs text-slate-400">
-              <span>Ainda não possui credenciais?</span>{" "}
-              <Link
-                href="/register"
-                className="text-[#00f0ff] font-mono-tech font-bold hover:underline ml-1"
-              >
-                Criar Conta de Jogador
-              </Link>
-            </div>
-          )}
+          <div className="pt-4 border-t border-[#252a36] text-center text-xs text-slate-400">
+            <span>Ainda não possui credenciais?</span>{" "}
+            <Link
+              href="/register"
+              className="text-[#00f0ff] font-mono-tech font-bold hover:underline ml-1"
+            >
+              Criar Conta de Jogador
+            </Link>
+          </div>
         </div>
       </div>
     </div>
