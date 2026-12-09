@@ -1,5 +1,22 @@
-import { getDatabase } from "@netlify/database";
+import postgres from "postgres";
 import { getUser } from "@netlify/identity";
+
+let cachedSql: ReturnType<typeof postgres> | null = null;
+
+export function getDatabase() {
+  if (!cachedSql) {
+    const connectionString = process.env.DATABASE_URL;
+    if (!connectionString) {
+      throw new Error("A variável de ambiente DATABASE_URL não está definida.");
+    }
+    cachedSql = postgres(connectionString, {
+      prepare: false,
+      ssl: "require",
+      max: 1,
+    });
+  }
+  return { sql: cachedSql };
+}
 
 export type UserRole = "player" | "gm";
 
@@ -25,11 +42,6 @@ export function errorResponse(message: string, status = 400): Response {
   return jsonResponse({ error: message }, status);
 }
 
-/**
- * Verifies the user via Netlify Identity server-side getUser(), extracts
- * server-controlled roles from app_metadata.roles, and syncs the profile row
- * in Netlify Database.
- */
 export async function requireAuthenticatedUser(): Promise<
   | { ok: true; auth: AuthenticatedContext }
   | { ok: false; response: Response }
