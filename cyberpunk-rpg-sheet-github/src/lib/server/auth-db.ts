@@ -77,7 +77,7 @@ export async function requireAuthenticatedUser(): Promise<
   const email = user.email ?? "";
 
   const db = getDatabase();
-  const rows = await db.sql<{ role: string }>`
+  const rows = await db.sql<{ role: string }[]>`
     INSERT INTO public.profiles (id, display_name, email, role, last_seen_at)
     VALUES (${user.id}, ${displayName}, ${email}, ${initialRole}, NOW())
     ON CONFLICT (id) DO UPDATE SET
