@@ -14,15 +14,42 @@ export function getDatabase() {
       prepare: false,
       fetch_types: false,
       ssl: { rejectUnauthorized: false },
-      max: 3,
-      idle_timeout: 5,
-      connect_timeout: 10,
-      max_lifetime: 60,
+      max: 1,
+      idle_timeout: 1,
+      connect_timeout: 8,
+      max_lifetime: 30,
+      connection: {
+        statement_timeout: 8000,
+      },
     });
   }
   return { sql: cachedSql };
 }
 
+export function resetDatabase() {
+  if (cachedSql) {
+    cachedSql.end({ timeout: 1 }).catch(() => {});
+    cachedSql = null;
+  }
+}
+
+function withTimeout<T>(promise: PromiseLike<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error("DB_TIMEOUT"));
+    }, ms);
+    Promise.resolve(promise).then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
 
 export type UserRole = "player" | "gm";
 
@@ -82,33 +109,47 @@ export async function requireAuthenticatedUser(): Promise<
     metaName || (user.email ? user.email.split("@")[0] : "Operador");
   const email = user.email ?? "";
 
-  const db = getDatabase();
-  const rows = await db.sql<{ role: string }[]>`
-    INSERT INTO public.profiles (id, display_name, email, role, last_seen_at)
-    VALUES (${user.id}, ${displayName}, ${email}, ${initialRole}, NOW())
-    ON CONFLICT (id) DO UPDATE SET
-      display_name = EXCLUDED.display_name,
-      email = EXCLUDED.email,
-      role = CASE
-        WHEN ${hasMetadataGM} THEN 'gm'
-        ELSE public.profiles.role
-      END,
-      last_seen_at = NOW()
-    RETURNING role
-  `;
+  try {
+    const db = getDatabase();
+    const rows = await withTimeout(
+      db.sql<{ role: string }[]>`
+        INSERT INTO public.profiles (id, display_name, email, role, last_seen_at)
+        VALUES (${user.id}, ${displayName}, ${email}, ${initialRole}, NOW())
+        ON CONFLICT (id) DO UPDATE SET
+          display_name = EXCLUDED.display_name,
+          email = EXCLUDED.email,
+          role = CASE
+            WHEN ${hasMetadataGM} THEN 'gm'
+            ELSE public.profiles.role
+          END,
+          last_seen_at = NOW()
+        RETURNING role
+      `,
+      8000
+    );
 
-  const resolvedRole: UserRole = rows[0]?.role === "gm" ? "gm" : "player";
+    const resolvedRole: UserRole = rows[0]?.role === "gm" ? "gm" : "player";
 
-  return {
-    ok: true,
-    auth: {
-      userId: user.id,
-      email,
-      displayName,
-      role: resolvedRole,
-      isGM: resolvedRole === "gm",
-    },
-  };
+    return {
+      ok: true,
+      auth: {
+        userId: user.id,
+        email,
+        displayName,
+        role: resolvedRole,
+        isGM: resolvedRole === "gm",
+      },
+    };
+  } catch {
+    resetDatabase();
+    return {
+      ok: false,
+      response: errorResponse(
+        "Conexão com o banco reiniciada. Recarregue ou tente novamente.",
+        503
+      ),
+    };
+  }
 }
 
 export interface RawJoinedCharacterRow {
