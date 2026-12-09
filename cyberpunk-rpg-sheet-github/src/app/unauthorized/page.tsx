@@ -8,13 +8,13 @@ import { useAuth } from "@/context/AuthContext";
 
 export default function UnauthorizedPage() {
   const router = useRouter();
-  const { refreshTokenAndRoles } = useAuth();
+  const { refreshProfile } = useAuth();
   const [refreshing, setRefreshing] = useState(false);
 
   const handleRefresh = async () => {
     setRefreshing(true);
     try {
-      const updated = await refreshTokenAndRoles();
+      const updated = await refreshProfile();
       if (updated?.role === "gm") {
         router.push("/gm");
         router.refresh();
@@ -43,12 +43,12 @@ export default function UnauthorizedPage() {
         <p className="text-sm text-slate-300 leading-relaxed">
           Sua conta possui credencial de <strong className="text-[#00f0ff]">Jogador</strong>.
           A Central de Comando do Mestre e as fichas de outros operadores são protegidas no servidor via{" "}
-          <span className="font-mono-tech text-[#fcee0a]">Netlify Identity RBAC</span>.
+          <span className="font-mono-tech text-[#fcee0a]">Supabase Auth RBAC</span>.
         </p>
 
         <p className="text-xs text-slate-400">
-          Acabou de receber a role <code className="text-[#fcee0a]">gm</code> no painel da Netlify?
-          Mudanças de role só entram em vigor após renovar o token ou fazer login novamente.
+          Acabou de receber a role <code className="text-[#fcee0a]">gm</code> no banco de dados (Supabase)?
+          Mudanças de permissão entram em vigor após atualizar o perfil ou fazer login novamente.
         </p>
 
         <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
@@ -59,7 +59,7 @@ export default function UnauthorizedPage() {
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-sm border border-[#00f0ff]/50 bg-[#00f0ff]/10 text-[#00f0ff] font-mono-tech text-xs font-bold uppercase tracking-wider hover:bg-[#00f0ff] hover:text-black transition-colors cursor-pointer"
           >
             <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} />
-            {refreshing ? "Atualizando Token..." : "Atualizar Permissões"}
+            {refreshing ? "Atualizando Perfil..." : "Atualizar Permissões"}
           </button>
 
           <Link
