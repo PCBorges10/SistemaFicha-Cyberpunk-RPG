@@ -1,9 +1,11 @@
 import postgres from "postgres";
 import { createClient } from "@/lib/supabase/server";
 
-let cachedSql: ReturnType<typeof postgres> | null = null;
+type SqlClient = ReturnType<typeof postgres>;
 
-export function getDatabase() {
+let cachedSql: SqlClient | null = null;
+
+function ensureSql(): SqlClient {
   if (!cachedSql) {
     const rawUrl = process.env.DATABASE_URL;
     if (!rawUrl) {
@@ -14,19 +16,68 @@ export function getDatabase() {
       prepare: false,
       fetch_types: false,
       ssl: { rejectUnauthorized: false },
-      max: 1,
-      idle_timeout: 10,
+      max: 3,
+      idle_timeout: 5,
       connect_timeout: 10,
+      max_lifetime: 20,
     });
   }
-  return { sql: cachedSql };
+  return cachedSql;
 }
 
 export function resetDatabase() {
   if (cachedSql) {
-    cachedSql.end({ timeout: 1 }).catch(() => {});
+    const old = cachedSql;
     cachedSql = null;
+    old.end({ timeout: 1 }).catch(() => {});
   }
+}
+
+function isRetryableConnectionError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    msg.includes("CONNECTION_DESTROYED") ||
+    msg.includes("CONNECTION_ENDED") ||
+    msg.includes("CONNECTION_CLOSED") ||
+    msg.includes("ECONNRESET") ||
+    msg.includes("ETIMEDOUT") ||
+    msg.includes("broken pipe")
+  );
+}
+
+const resilientSql: SqlClient = new Proxy((() => {}) as unknown as SqlClient, {
+  apply(_target, _thisArg, args) {
+    const firstArg = args[0];
+    const isTemplateQuery =
+      Array.isArray(firstArg) &&
+      typeof firstArg === "object" &&
+      firstArg !== null &&
+      "raw" in firstArg;
+
+    if (!isTemplateQuery) {
+      return Reflect.apply(ensureSql(), undefined, args);
+    }
+
+    const execute = () =>
+      Reflect.apply(ensureSql(), undefined, args) as Promise<unknown>;
+
+    return execute().catch((err: unknown) => {
+      if (isRetryableConnectionError(err)) {
+        resetDatabase();
+        return execute();
+      }
+      throw err;
+    });
+  },
+  get(_target, prop) {
+    const client = ensureSql();
+    const value = Reflect.get(client, prop, client);
+    return typeof value === "function" ? value.bind(client) : value;
+  },
+});
+
+export function getDatabase() {
+  return { sql: resilientSql };
 }
 
 function withTimeout<T>(promise: PromiseLike<T>, ms: number): Promise<T> {
@@ -71,44 +122,6 @@ export function errorResponse(message: string, status = 400): Response {
   return jsonResponse({ error: message }, status);
 }
 
-async function upsertUserProfile(
-  userId: string,
-  displayName: string,
-  email: string,
-  initialRole: UserRole,
-  hasMetadataGM: boolean
-): Promise<UserRole> {
-  const runQuery = async () => {
-    const db = getDatabase();
-    return await withTimeout(
-      db.sql<{ role: string }[]>`
-        INSERT INTO public.profiles (id, display_name, email, role, last_seen_at)
-        VALUES (${userId}, ${displayName}, ${email}, ${initialRole}, NOW())
-        ON CONFLICT (id) DO UPDATE SET
-          display_name = EXCLUDED.display_name,
-          email = EXCLUDED.email,
-          role = CASE
-            WHEN ${hasMetadataGM} THEN 'gm'
-            ELSE public.profiles.role
-          END,
-          last_seen_at = NOW()
-        RETURNING role
-      `,
-      10000
-    );
-  };
-
-  let rows: { role: string }[];
-  try {
-    rows = await runQuery();
-  } catch {
-    resetDatabase();
-    rows = await runQuery();
-  }
-
-  return rows[0]?.role === "gm" ? "gm" : "player";
-}
-
 export async function requireAuthenticatedUser(): Promise<
   | { ok: true; auth: AuthenticatedContext }
   | { ok: false; response: Response }
@@ -144,13 +157,25 @@ export async function requireAuthenticatedUser(): Promise<
   const email = user.email ?? "";
 
   try {
-    const resolvedRole = await upsertUserProfile(
-      user.id,
-      displayName,
-      email,
-      initialRole,
-      hasMetadataGM
+    const db = getDatabase();
+    const rows = await withTimeout(
+      db.sql<{ role: string }[]>`
+        INSERT INTO public.profiles (id, display_name, email, role, last_seen_at)
+        VALUES (${user.id}, ${displayName}, ${email}, ${initialRole}, NOW())
+        ON CONFLICT (id) DO UPDATE SET
+          display_name = EXCLUDED.display_name,
+          email = EXCLUDED.email,
+          role = CASE
+            WHEN ${hasMetadataGM} THEN 'gm'
+            ELSE public.profiles.role
+          END,
+          last_seen_at = NOW()
+        RETURNING role
+      `,
+      10000
     );
+
+    const resolvedRole: UserRole = rows[0]?.role === "gm" ? "gm" : "player";
 
     return {
       ok: true,
