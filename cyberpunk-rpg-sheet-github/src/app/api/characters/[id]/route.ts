@@ -28,7 +28,7 @@ async function loadAuthorizedCharacter(id: string) {
   }
 
   const db = getDatabase();
-  const existingRows = await db.sql<RawJoinedCharacterRow>`
+  const existingRows = await db.sql<RawJoinedCharacterRow[]>`
     SELECT
       c.id,
       c.owner_id,
@@ -82,7 +82,7 @@ export async function GET(_req: Request, { params }: RouteContext) {
       display_name: string;
       role: string;
       last_seen_at: string;
-    }>`
+    }[]>`
       SELECT id, display_name, role, last_seen_at
       FROM public.profiles
       WHERE viewing_character_id = ${id}::uuid
@@ -137,7 +137,7 @@ export async function PUT(req: Request, { params }: RouteContext) {
       updatedAt: new Date().toISOString(),
     };
 
-    const updatedRows = await check.db.sql<RawJoinedCharacterRow>`
+    const updatedRows = await check.db.sql<RawJoinedCharacterRow[]>`
       WITH upd AS (
         UPDATE public.characters
         SET
