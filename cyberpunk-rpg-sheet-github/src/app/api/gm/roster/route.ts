@@ -20,7 +20,7 @@ export async function GET() {
     const db = getDatabase();
 
     const [characterRows, profileRows, telemetryRows] = await Promise.all([
-      db.sql<RawJoinedCharacterRow>`
+      db.sql<RawJoinedCharacterRow[]>`
         SELECT
           c.id,
           c.owner_id,
@@ -46,7 +46,7 @@ export async function GET() {
         role: string;
         last_seen_at: string;
         created_at: string;
-      }>`
+      }[]>`
         SELECT id, display_name, email, role, last_seen_at, created_at
         FROM public.profiles
         ORDER BY display_name ASC
@@ -61,7 +61,7 @@ export async function GET() {
         summary: string;
         event_type: "insert" | "update" | "delete";
         created_at: string;
-      }>`
+      }[]>`
         SELECT
           id,
           character_id,
