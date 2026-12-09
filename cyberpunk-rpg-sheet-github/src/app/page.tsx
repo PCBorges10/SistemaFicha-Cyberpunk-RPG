@@ -11,17 +11,11 @@ export default function RootRedirectPage() {
     user,
     profile,
     loading,
-    pendingInviteToken,
     pendingRecovery,
   } = useAuth();
 
   useEffect(() => {
     if (loading) return;
-
-    if (pendingInviteToken) {
-      router.replace("/register?mode=invite");
-      return;
-    }
 
     if (pendingRecovery) {
       router.replace("/login?mode=recovery");
@@ -38,12 +32,12 @@ export default function RootRedirectPage() {
     } else {
       router.replace("/characters");
     }
-  }, [loading, pendingInviteToken, pendingRecovery, profile?.role, router, user]);
+  }, [loading, pendingRecovery, profile?.role, router, user]);
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center gap-3 font-mono-tech text-xs text-[#fcee0a]">
       <Loader2 className="w-6 h-6 animate-spin" />
-      <span>CONECTANDO AO NETSHELL.OS // NETLIFY IDENTITY...</span>
+      <span>CONECTANDO AO NETSHELL.OS // SUPABASE AUTH...</span>
     </div>
   );
 }
