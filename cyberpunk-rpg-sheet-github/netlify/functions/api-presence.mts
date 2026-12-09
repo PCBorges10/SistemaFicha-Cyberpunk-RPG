@@ -1,7 +1,7 @@
 import type { Config } from "@netlify/functions";
-import { getDatabase, jsonResponse, requireAuthenticatedUser } from "./_shared/auth-db";
 import {
   errorResponse,
+  getDatabase,
   jsonResponse,
   requireAuthenticatedUser,
 } from "./_shared/auth-db";
