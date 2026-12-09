@@ -27,7 +27,7 @@ export async function POST(_req: Request, { params }: RouteContext) {
     const { auth } = authResult;
 
     const db = getDatabase();
-    const existingRows = await db.sql<RawJoinedCharacterRow>`
+    const existingRows = await db.sql<RawJoinedCharacterRow[]>`
       SELECT
         c.id,
         c.owner_id,
@@ -69,7 +69,7 @@ export async function POST(_req: Request, { params }: RouteContext) {
     const targetOwnerId = auth.isGM ? existing.owner_id : auth.userId;
     const summary = `Clonado de ${existing.name}`;
 
-    const inserted = await db.sql<RawJoinedCharacterRow>`
+    const inserted = await db.sql<RawJoinedCharacterRow[]>`
       WITH new_char AS (
         INSERT INTO public.characters (
           owner_id,
