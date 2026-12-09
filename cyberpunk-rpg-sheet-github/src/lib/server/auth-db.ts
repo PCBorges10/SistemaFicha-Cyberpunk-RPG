@@ -15,12 +15,8 @@ export function getDatabase() {
       fetch_types: false,
       ssl: { rejectUnauthorized: false },
       max: 1,
-      idle_timeout: 1,
-      connect_timeout: 8,
-      max_lifetime: 30,
-      connection: {
-        statement_timeout: 8000,
-      },
+      idle_timeout: 10,
+      connect_timeout: 10,
     });
   }
   return { sql: cachedSql };
@@ -36,7 +32,7 @@ export function resetDatabase() {
 function withTimeout<T>(promise: PromiseLike<T>, ms: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
-      reject(new Error("DB_TIMEOUT"));
+      reject(new Error("Tempo limite excedido ao contactar o Supabase."));
     }, ms);
     Promise.resolve(promise).then(
       (val) => {
@@ -75,6 +71,44 @@ export function errorResponse(message: string, status = 400): Response {
   return jsonResponse({ error: message }, status);
 }
 
+async function upsertUserProfile(
+  userId: string,
+  displayName: string,
+  email: string,
+  initialRole: UserRole,
+  hasMetadataGM: boolean
+): Promise<UserRole> {
+  const runQuery = async () => {
+    const db = getDatabase();
+    return await withTimeout(
+      db.sql<{ role: string }[]>`
+        INSERT INTO public.profiles (id, display_name, email, role, last_seen_at)
+        VALUES (${userId}, ${displayName}, ${email}, ${initialRole}, NOW())
+        ON CONFLICT (id) DO UPDATE SET
+          display_name = EXCLUDED.display_name,
+          email = EXCLUDED.email,
+          role = CASE
+            WHEN ${hasMetadataGM} THEN 'gm'
+            ELSE public.profiles.role
+          END,
+          last_seen_at = NOW()
+        RETURNING role
+      `,
+      10000
+    );
+  };
+
+  let rows: { role: string }[];
+  try {
+    rows = await runQuery();
+  } catch {
+    resetDatabase();
+    rows = await runQuery();
+  }
+
+  return rows[0]?.role === "gm" ? "gm" : "player";
+}
+
 export async function requireAuthenticatedUser(): Promise<
   | { ok: true; auth: AuthenticatedContext }
   | { ok: false; response: Response }
@@ -110,25 +144,13 @@ export async function requireAuthenticatedUser(): Promise<
   const email = user.email ?? "";
 
   try {
-    const db = getDatabase();
-    const rows = await withTimeout(
-      db.sql<{ role: string }[]>`
-        INSERT INTO public.profiles (id, display_name, email, role, last_seen_at)
-        VALUES (${user.id}, ${displayName}, ${email}, ${initialRole}, NOW())
-        ON CONFLICT (id) DO UPDATE SET
-          display_name = EXCLUDED.display_name,
-          email = EXCLUDED.email,
-          role = CASE
-            WHEN ${hasMetadataGM} THEN 'gm'
-            ELSE public.profiles.role
-          END,
-          last_seen_at = NOW()
-        RETURNING role
-      `,
-      8000
+    const resolvedRole = await upsertUserProfile(
+      user.id,
+      displayName,
+      email,
+      initialRole,
+      hasMetadataGM
     );
-
-    const resolvedRole: UserRole = rows[0]?.role === "gm" ? "gm" : "player";
 
     return {
       ok: true,
@@ -140,14 +162,12 @@ export async function requireAuthenticatedUser(): Promise<
         isGM: resolvedRole === "gm",
       },
     };
-  } catch {
+  } catch (err) {
     resetDatabase();
+    const detail = err instanceof Error ? err.message : "Erro desconhecido";
     return {
       ok: false,
-      response: errorResponse(
-        "Conexão com o banco reiniciada. Recarregue ou tente novamente.",
-        503
-      ),
+      response: errorResponse(`Erro na base de dados: ${detail}`, 503),
     };
   }
 }
