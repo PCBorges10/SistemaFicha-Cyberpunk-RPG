@@ -1,5 +1,5 @@
 import type { Config } from "@netlify/functions";
-import { getDatabase } from "@netlify/database";
+import { getDatabase, jsonResponse, requireAuthenticatedUser } from "./_shared/auth-db";
 import {
   errorResponse,
   formatCharacterRow,
