@@ -15,7 +15,7 @@ export async function GET() {
     const { auth } = authResult;
 
     const db = getDatabase();
-    const rows = await db.sql<RawJoinedCharacterRow>`
+    const rows = await db.sql<RawJoinedCharacterRow[]>`
       SELECT
         c.id,
         c.owner_id,
@@ -72,7 +72,7 @@ export async function POST(req: Request) {
     const summary = body.lastChangeSummary ?? "Ficha criada no sistema";
 
     const db = getDatabase();
-    const inserted = await db.sql<RawJoinedCharacterRow>`
+    const inserted = await db.sql<RawJoinedCharacterRow[]>`
       WITH new_char AS (
         INSERT INTO public.characters (
           owner_id,
