@@ -22,8 +22,7 @@ export function getDatabase() {
   }
   return { sql: cachedSql };
 }
-  return { sql: cachedSql };
-}
+
 
 export type UserRole = "player" | "gm";
 
